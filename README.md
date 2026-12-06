@@ -229,6 +229,31 @@ Node (only for `verify`, `profile` and `renders`).
     tools/     bench.mjs (timing + nametable dump), check.py (compare with the
                model), prof.mjs (cycle profiler), grab.mjs + renders.py
 
+## How far this generalises
+
+Untested, so this is analysis rather than measurement.
+
+- **Carries over to any distance-field scene:** the multiply tables and
+  constant-multiplier pointers, adaptive refinement with the shared-edge cache,
+  flat-cell fill, page flipping, and the anchored tone curve (the anchors are
+  picked per scene).
+- **Carries over with a fixed or yawing camera that has no roll:** per-row
+  floor, row + column ray setup and separable `D·L`. A moving camera turns the
+  baked row and column constants into per-frame tables of 126 entries.
+- **Carries over to more spheres:** the closest-approach march, the reach test
+  and the shadow start are per sphere, so cost grows roughly linearly with the
+  count. A sphere off the camera's centre plane adds a row×column cross term
+  to the reach test, which costs a multiply.
+- **Does not carry over:** shapes with no closed-form distance along a ray
+  (boxes, tori, smooth blends, displacement). Those need the full 3D point at
+  every step, about three multiplies before the field is even evaluated, which
+  is back to brute-force cost per step. Bounding spheres and refinement would
+  still cut the number of rays and steps.
+
+## Thanks
+
+To David Baur, for the idea and the inspiration.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
