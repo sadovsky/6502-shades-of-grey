@@ -1,0 +1,2 @@
+{ "name": "nes-raymarch-tools", "private": true, "type": "module",
+  "dependencies": { "jsnes": "^1.2.1", "pngjs": "^7.0.0" } }

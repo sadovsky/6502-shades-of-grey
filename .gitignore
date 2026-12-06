@@ -1,0 +1,11 @@
+build/
+node_modules/
+__pycache__/
+*.npy
+*.npz
+src/tiles.chr
+src/rmtables.s
+src/turbotables.s
+src/vqdata.s
+src/net.s
+src/*.png
