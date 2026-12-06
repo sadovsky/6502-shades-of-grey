@@ -46,13 +46,14 @@ These two came with the original project and are kept unchanged.
 - **The march.** Per ray, find where it passes closest to the sphere (`b`) and the
   squared miss distance (`h²`, from a cross product). The sphere's distance along
   the ray is then `√(e² + h²) − R` with `e = t − b`. Step by the minimum of that
-  and the height above the floor.
+  and the height above the floor. Once the sphere is behind the ray, floor steps
+  are over-relaxed by `(2 − |Dy|)`, which cannot overshoot a plane.
 - **Soft shadows.** Floor hits march a second ray toward the light and keep the
   minimum of `k·d/t` (Inigo Quilez's penumbra estimate).
 - **Fast adds** adaptive refinement (trace every 4th pixel, interpolate blocks
   whose corners agree, subdivide the rest), bounding tests (a ray whose closest
-  approach misses the sphere skips the sphere term), over-relaxed floor steps and
-  per-frame row and column tables.
+  approach misses the sphere skips the sphere term) and per-frame row and column
+  tables.
 
 ## What turbo does differently
 
