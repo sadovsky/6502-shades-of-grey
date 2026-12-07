@@ -4,7 +4,7 @@ LD65 ?= ld65
 S = src
 B = build
 
-all: roms/raymarch_turbo.nes roms/raymarch_fast.nes roms/raymarch_brute.nes
+all: roms/raymarch_turbo.nes roms/raymarch_sdf.nes roms/raymarch_fast.nes roms/raymarch_brute.nes
 
 $(S)/tiles.chr: $(S)/gen_chr.py
 	cd $(S) && python3 gen_chr.py
@@ -13,7 +13,11 @@ $(S)/rmtables.s: $(S)/gen_rm.py $(S)/ref_fast.py $(S)/quant.py
 $(S)/turbotables.s: $(S)/gen_turbo.py $(S)/ref_turbo.py $(S)/quant.py
 	cd $(S) && python3 gen_turbo.py
 
+$(S)/sdftables.s: $(S)/gen_sdf.py $(S)/ref_sdf.py $(S)/ref_turbo.py $(S)/quant.py
+	cd $(S) && python3 gen_sdf.py
+
 roms/raymarch_turbo.nes: $(S)/turbotables.s
+roms/raymarch_sdf.nes: $(S)/sdftables.s
 roms/raymarch_fast.nes roms/raymarch_brute.nes: $(S)/rmtables.s
 roms/raymarch_%.nes: $(S)/rm_%.s $(S)/tiles.chr $(S)/nrom.cfg
 	mkdir -p $(B)
@@ -27,6 +31,8 @@ tools/node_modules:
 verify: all tools/node_modules
 	node tools/bench.mjs roms/raymarch_turbo.nes $(B)/rm_turbo.lbl 32 $(B)/nt_turbo.json
 	python3 tools/check.py ref_turbo $(B)/nt_turbo.json
+	node tools/bench.mjs roms/raymarch_sdf.nes $(B)/rm_sdf.lbl 4 $(B)/nt_sdf.json
+	python3 tools/check.py ref_sdf $(B)/nt_sdf.json
 	node tools/bench.mjs roms/raymarch_fast.nes $(B)/rm_fast.lbl 8 $(B)/nt_fast.json
 	python3 tools/check.py ref_fast $(B)/nt_fast.json
 	node tools/bench.mjs roms/raymarch_brute.nes $(B)/rm_brute.lbl 2 $(B)/nt_brute.json
@@ -48,6 +54,6 @@ learned: $(S)/tiles.chr
 	cd $(S) && $(CA65) main.s -o ../$(B)/main.o && $(LD65) -C nrom.cfg ../$(B)/main.o -o ../$(B)/raymarch_mlp.nes
 
 clean:
-	rm -rf $(B) $(S)/tiles.chr $(S)/rmtables.s $(S)/turbotables.s $(S)/vqdata.s $(S)/net.s $(S)/*.npy $(S)/*.npz $(S)/__pycache__
+	rm -rf $(B) $(S)/tiles.chr $(S)/rmtables.s $(S)/turbotables.s $(S)/sdftables.s $(S)/vqdata.s $(S)/net.s $(S)/*.npy $(S)/*.npz $(S)/__pycache__
 
 .PHONY: all verify profile renders learned clean

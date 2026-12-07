@@ -15,6 +15,7 @@ shading and soft shadows marched through a signed distance field, on a stock
 | `raymarch_brute.nes` | Sphere-traces every pixel, every frame. | 3,840 | 7.8 s |
 | `raymarch_fast.nes` | Same renderer with adaptive refinement, bounding tests and per-frame hoisting. | about 1,030 | 2.3 s |
 | **`raymarch_turbo.nes`** | New here. Restructured around what is constant per row, per column and per frame. | about 865 | **0.40 s** (2.5 fps) |
+| `raymarch_sdf.nes` | New here. A general marcher with no scene shortcuts: a distance function evaluated at a 3D point every step. Different scene (sphere, box, floor). | about 1,310 | 7.2 s |
 | `raymarch_mlp.nes` | Not a raymarcher: a 32-unit MLP distilled from one, evaluated per pixel. | n/a | 2.5 s |
 | `raymarch_vq.nes` | Not a raymarcher: a learned codebook of per-pixel light-response curves, one lookup per pixel. | n/a | 0.17 s (5.9 fps) |
 
@@ -183,6 +184,7 @@ Each raymarcher ROM has a Python model of its integer arithmetic.
 compares it with the model tile for tile:
 
     turbo  32 frames  BIT-EXACT
+    sdf     4 frames  BIT-EXACT
     fast    8 frames  BIT-EXACT
     brute   2 frames  BIT-EXACT
 
@@ -219,10 +221,10 @@ Node (only for `verify`, `profile` and `renders`).
 
 ## Layout
 
-    roms/      the five ROMs
+    roms/      the six ROMs
     renders/   screenshots and the real-time comparison
-    src/       rm_{brute,fast,turbo}.s   the raymarchers (ca65)
-               ref_{brute,fast,turbo}.py bit-exact integer models
+    src/       rm_{brute,fast,turbo,sdf}.s   the raymarchers (ca65)
+               ref_{brute,fast,turbo,sdf}.py bit-exact integer models
                gen_*.py, quant.py        table, tile and quantiser generators
                teacher.py, vq.py, distill2.py, gen.py, gen_vq.py, main*.s
                                          the two learned ROMs
@@ -231,7 +233,7 @@ Node (only for `verify`, `profile` and `renders`).
 
 ## How far this generalises
 
-Untested, so this is analysis rather than measurement.
+The list below is analysis; the section after it is a measurement.
 
 - **Carries over to any distance-field scene:** the multiply tables and
   constant-multiplier pointers, adaptive refinement with the shared-edge cache,
@@ -249,6 +251,36 @@ Untested, so this is analysis rather than measurement.
   every step, about three multiplies before the field is even evaluated, which
   is back to brute-force cost per step. Bounding spheres and refinement would
   still cut the number of rays and steps.
+
+### Measured: a general SDF ROM
+
+`raymarch_sdf.nes` tests the last point above. It keeps turbo's outer loop
+(adaptive refinement, shared-edge cache, page flipping, tone curve) and
+multiply tables, and replaces the whole inner loop with the textbook one:
+
+- every step forms `p = ro + t·D` (three multiplies) and calls `sdf(p)`;
+- `sdf` is `min(plane, sphere, box)` at that point, with a cheap lower bound
+  for any shape more than 31 units away on some axis;
+- hit points march a 12-step soft-shadow ray through the same function;
+- normals are analytic per shape (the box uses its nearest face).
+
+The scene is a bouncing sphere, a box and a floor, under the same orbiting
+light.
+
+![general SDF ROM, four frames](renders/sdf_frames.png)
+
+It renders in **7.2 s per frame**: about 14 million cycles for 1,310 rays and
+21,100 distance evaluations. `sdf` itself is half of that at 340 cycles a
+call, and advancing the point is another 200 cycles a step. So refinement
+alone brings a general scene to about brute's speed with a second object in
+it, three times slower than fast and eighteen times slower than turbo. The
+gap is what the closed-form shortcuts are worth.
+
+It is bit-exact against `src/ref_sdf.py` on all 32 frames (`make verify`
+checks four of them, since each takes minutes to emulate). Nothing in it has
+been tuned yet. Untried, and still general: over-relaxed steps with a
+fallback, a per-cell bounding pass that drops shapes no ray in the cell can
+reach, and reusing the previous pixel's hit distance as a starting point.
 
 ## Thanks
 

@@ -6,6 +6,7 @@ __pycache__/
 src/tiles.chr
 src/rmtables.s
 src/turbotables.s
+src/sdftables.s
 src/vqdata.s
 src/net.s
 src/*.png
