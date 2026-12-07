@@ -4,7 +4,7 @@ LD65 ?= ld65
 S = src
 B = build
 
-all: roms/raymarch_turbo.nes roms/raymarch_sdf.nes roms/raymarch_menger.nes roms/raymarch_fast.nes roms/raymarch_brute.nes
+all: roms/raymarch_turbo.nes roms/raymarch_sdf.nes roms/raymarch_menger.nes roms/raymarch_julia.nes roms/raymarch_julia2.nes roms/raymarch_fast.nes roms/raymarch_brute.nes
 
 $(S)/tiles.chr: $(S)/gen_chr.py
 	cd $(S) && python3 gen_chr.py
@@ -21,6 +21,12 @@ roms/raymarch_sdf.nes: $(S)/sdftables.s
 $(S)/mengertables.s: $(S)/gen_menger.py $(S)/ref_menger.py $(S)/ref_turbo.py $(S)/quant.py
 	cd $(S) && python3 gen_menger.py
 roms/raymarch_menger.nes: $(S)/mengertables.s
+$(S)/juliatables.s: $(S)/gen_julia.py $(S)/ref_julia.py $(S)/ref_turbo.py $(S)/quant.py
+	cd $(S) && python3 gen_julia.py
+roms/raymarch_julia.nes: $(S)/juliatables.s
+$(S)/julia2tables.s: $(S)/gen_julia.py $(S)/ref_julia.py $(S)/ref_julia2.py $(S)/ref_turbo.py $(S)/quant.py
+	cd $(S) && python3 gen_julia.py ref_julia2
+roms/raymarch_julia2.nes: $(S)/julia2tables.s $(S)/rm_julia.s
 roms/raymarch_fast.nes roms/raymarch_brute.nes: $(S)/rmtables.s
 roms/raymarch_%.nes: $(S)/rm_%.s $(S)/tiles.chr $(S)/nrom.cfg
 	mkdir -p $(B)
@@ -38,6 +44,10 @@ verify: all tools/node_modules
 	python3 tools/check.py ref_sdf $(B)/nt_sdf.json
 	node tools/bench.mjs roms/raymarch_menger.nes $(B)/rm_menger.lbl 3 $(B)/nt_menger.json
 	python3 tools/check.py ref_menger $(B)/nt_menger.json
+	node tools/bench.mjs roms/raymarch_julia.nes $(B)/rm_julia.lbl 1 $(B)/nt_julia.json
+	python3 tools/check.py ref_julia $(B)/nt_julia.json
+	node tools/bench.mjs roms/raymarch_julia2.nes $(B)/rm_julia2.lbl 1 $(B)/nt_julia2.json
+	python3 tools/check.py ref_julia2 $(B)/nt_julia2.json
 	node tools/bench.mjs roms/raymarch_fast.nes $(B)/rm_fast.lbl 8 $(B)/nt_fast.json
 	python3 tools/check.py ref_fast $(B)/nt_fast.json
 	node tools/bench.mjs roms/raymarch_brute.nes $(B)/rm_brute.lbl 2 $(B)/nt_brute.json
@@ -59,6 +69,6 @@ learned: $(S)/tiles.chr
 	cd $(S) && $(CA65) main.s -o ../$(B)/main.o && $(LD65) -C nrom.cfg ../$(B)/main.o -o ../$(B)/raymarch_mlp.nes
 
 clean:
-	rm -rf $(B) $(S)/tiles.chr $(S)/rmtables.s $(S)/turbotables.s $(S)/sdftables.s $(S)/mengertables.s $(S)/vqdata.s $(S)/net.s $(S)/*.npy $(S)/*.npz $(S)/__pycache__
+	rm -rf $(B) $(S)/tiles.chr $(S)/rmtables.s $(S)/turbotables.s $(S)/sdftables.s $(S)/mengertables.s $(S)/juliatables.s $(S)/julia2tables.s $(S)/vqdata.s $(S)/net.s $(S)/*.npy $(S)/*.npz $(S)/__pycache__
 
 .PHONY: all verify profile renders learned clean

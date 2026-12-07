@@ -8,6 +8,8 @@ src/rmtables.s
 src/turbotables.s
 src/sdftables.s
 src/mengertables.s
+src/juliatables.s
+src/julia2tables.s
 src/vqdata.s
 src/net.s
 src/*.png

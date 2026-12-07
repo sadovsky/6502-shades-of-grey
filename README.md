@@ -17,6 +17,8 @@ shading and soft shadows marched through a signed distance field, on a stock
 | **`raymarch_turbo.nes`** | New here. Restructured around what is constant per row, per column and per frame. | about 865 | **0.40 s** (2.5 fps) |
 | `raymarch_sdf.nes` | New here. A general marcher with no scene shortcuts: a distance function evaluated at a 3D point every step. Different scene (sphere, box, floor). | about 1,310 | 7.2 s |
 | `raymarch_menger.nes` | New here. A three-level Menger sponge tumbling about two axes, with soft shadows. General point-based march. | about 1,890 | 11.2 s |
+| `raymarch_julia.nes` | New here. A quaternion Julia set, `c = (-0.2, 0.8, 0, 0)`, spinning and morphing, with probe normals and soft shadows. 16-bit arithmetic. | about 1,400 | 68 s |
+| `raymarch_julia2.nes` | The same code with `c = (-1, 0.2, 0, 0)`. | about 1,270 | 55 s |
 | `raymarch_mlp.nes` | Not a raymarcher: a 32-unit MLP distilled from one, evaluated per pixel. | n/a | 2.5 s |
 | `raymarch_vq.nes` | Not a raymarcher: a learned codebook of per-pixel light-response curves, one lookup per pixel. | n/a | 0.17 s (5.9 fps) |
 
@@ -187,6 +189,8 @@ compares it with the model tile for tile:
     turbo  32 frames  BIT-EXACT
     sdf     4 frames  BIT-EXACT
     menger  3 frames  BIT-EXACT
+    julia   1 frame   BIT-EXACT
+    julia2  1 frame   BIT-EXACT
     fast    8 frames  BIT-EXACT
     brute   2 frames  BIT-EXACT
 
@@ -223,10 +227,10 @@ Node (only for `verify`, `profile` and `renders`).
 
 ## Layout
 
-    roms/      the seven ROMs
+    roms/      the nine ROMs
     renders/   screenshots and the real-time comparison
-    src/       rm_{brute,fast,turbo,sdf,menger}.s   the raymarchers (ca65)
-               ref_{brute,fast,turbo,sdf,menger}.py bit-exact integer models
+    src/       rm_{brute,fast,turbo,sdf,menger,julia}.s   the raymarchers (ca65)
+               ref_{brute,fast,turbo,sdf,menger,julia}.py bit-exact integer models
                gen_*.py, quant.py        table, tile and quantiser generators
                teacher.py, vq.py, distill2.py, gen.py, gen_vq.py, main*.s
                                          the two learned ROMs
@@ -317,6 +321,45 @@ of the cube, so frame 32 is frame 0 and the loop is seamless.
 Every pixel that touches the sponge is traced, since its holes are smaller
 than a refinement cell; only floor and sky are interpolated. Advancing the
 point (four multiplies) is now the largest single cost at 31% of the frame.
+
+### Measured: a quaternion Julia set
+
+`raymarch_julia.nes` renders the set of quaternions for which `z → z² + c`
+stays bounded, sphere-traced with the distance estimate
+`|z| ln|z| / (2|z'|)`. It spins a full turn over 32 frames while `c` drifts
+round a small circle, so the shape also morphs, and the loop is seamless.
+
+| `raymarch_julia.nes`, `c = (-0.2, 0.8, 0, 0)` | `raymarch_julia2.nes`, `c = (-1, 0.2, 0, 0)` |
+|---|---|
+| ![spiral shell](renders/julia.gif) | ![chain of bulbs](renders/julia2.gif) |
+
+The GIFs play the 32 rendered frames at 8 fps. On the console a frame takes
+about **68 s** for the first set and **55 s** for the second (109 million
+cycles for the first one's opening frame: 1,400 rays, 39,400 distance
+evaluations, 394,000 squarings). Both are bit-exact against their models,
+`src/ref_julia.py` and `src/ref_julia2.py`, on all 32 frames. The two ROMs
+are one source file with different constants.
+
+What makes it fit:
+
+- **A 3D slice needs three components.** With `c`'s `k` part zero, the slice
+  `k = 0` is closed under the iteration, so `z` is three numbers, not four.
+- **16-bit, because 8 is not enough.** Every iteration roughly doubles the
+  error, so positions and `z` are 4.12 fixed point.
+- **Squares only.** `2ab = (a+b)² − a² − b²`, so an iteration is five
+  squarings and no general multiply, and three of them sum to `|z|²` for the
+  escape test. A 16-bit square is one table lookup, one 8×8 multiply and a
+  small correction: about 140 cycles.
+- **`|z'|` is never formed.** Its logarithm is accumulated from a table of
+  `log 2|z|`, and the distance comes out of an exp table.
+- **Normals from the log distance.** Three extra evaluations a small step
+  along each axis; the differences of the *log* distance give the gradient
+  with enough resolution, where the distance itself (0 to 3 quarter units at
+  a hit) would not.
+- **Rotate the ray, not the shape,** as in the Menger ROM.
+
+Squaring is 61% of the frame. Seven iterations are used; points outside
+radius 2 skip the iteration and use the distance to a bounding sphere.
 
 ## Thanks
 
