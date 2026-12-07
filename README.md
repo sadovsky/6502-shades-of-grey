@@ -16,6 +16,7 @@ shading and soft shadows marched through a signed distance field, on a stock
 | `raymarch_fast.nes` | Same renderer with adaptive refinement, bounding tests and per-frame hoisting. | about 1,030 | 2.3 s |
 | **`raymarch_turbo.nes`** | New here. Restructured around what is constant per row, per column and per frame. | about 865 | **0.40 s** (2.5 fps) |
 | `raymarch_sdf.nes` | New here. A general marcher with no scene shortcuts: a distance function evaluated at a 3D point every step. Different scene (sphere, box, floor). | about 1,310 | 7.2 s |
+| `raymarch_menger.nes` | New here. A three-level Menger sponge tumbling about two axes, with soft shadows. General point-based march. | about 1,890 | 11.2 s |
 | `raymarch_mlp.nes` | Not a raymarcher: a 32-unit MLP distilled from one, evaluated per pixel. | n/a | 2.5 s |
 | `raymarch_vq.nes` | Not a raymarcher: a learned codebook of per-pixel light-response curves, one lookup per pixel. | n/a | 0.17 s (5.9 fps) |
 
@@ -185,6 +186,7 @@ compares it with the model tile for tile:
 
     turbo  32 frames  BIT-EXACT
     sdf     4 frames  BIT-EXACT
+    menger  3 frames  BIT-EXACT
     fast    8 frames  BIT-EXACT
     brute   2 frames  BIT-EXACT
 
@@ -221,10 +223,10 @@ Node (only for `verify`, `profile` and `renders`).
 
 ## Layout
 
-    roms/      the six ROMs
+    roms/      the seven ROMs
     renders/   screenshots and the real-time comparison
-    src/       rm_{brute,fast,turbo,sdf}.s   the raymarchers (ca65)
-               ref_{brute,fast,turbo,sdf}.py bit-exact integer models
+    src/       rm_{brute,fast,turbo,sdf,menger}.s   the raymarchers (ca65)
+               ref_{brute,fast,turbo,sdf,menger}.py bit-exact integer models
                gen_*.py, quant.py        table, tile and quantiser generators
                teacher.py, vq.py, distill2.py, gen.py, gen_vq.py, main*.s
                                          the two learned ROMs
@@ -281,6 +283,40 @@ checks four of them, since each takes minutes to emulate). Nothing in it has
 been tuned yet. Untried, and still general: over-relaxed steps with a
 fallback, a per-cell bounding pass that drops shapes no ray in the cell can
 reach, and reusing the previous pixel's hit distance as a starting point.
+
+### Measured: a rotating Menger sponge
+
+`raymarch_menger.nes` is the general marcher pointed at a fractal: a
+three-level Menger sponge (holes 18, 6 and 2 units wide in a 54-unit cube)
+spinning and tumbling above a floor, with soft shadows that fall through its
+own holes.
+
+![Menger sponge, 32-frame loop](renders/menger.gif)
+
+The GIF is the 32 frames the ROM renders, played back at 8 fps. On the
+console each one takes **11.2 s** (about 20 million cycles: 1,890 rays and
+34,700 sponge evaluations). Bit-exact against `src/ref_menger.py` on all 32.
+
+Two things keep it that cheap:
+
+- **Rotate the ray, not the shape.** Each ray's origin and direction are
+  turned into the sponge's frame once (nine multiplies per ray). The march
+  then runs against an axis-aligned sponge, so the rotation costs nothing per
+  step. The floor is the only thing left in the world frame, and it needs one
+  number: the point's world height, advanced with one extra multiply.
+- **The sponge is three table folds and a median.** Per level, a 256-byte
+  table gives each coordinate's distance outside the "middle third" slab.
+  The distance into the cross-shaped void is minus the median of the three,
+  and the median's axis is the nearest wall, which gives the normal for free.
+  There are no multiplies in it; an evaluation averages about 180 cycles
+  including the far-field bound.
+
+Both rotations go a quarter turn over the loop. That composes to a symmetry
+of the cube, so frame 32 is frame 0 and the loop is seamless.
+
+Every pixel that touches the sponge is traced, since its holes are smaller
+than a refinement cell; only floor and sky are interpolated. Advancing the
+point (four multiplies) is now the largest single cost at 31% of the frame.
 
 ## Thanks
 
